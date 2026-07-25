@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QSApp &mdash; Reset Password</title>
+  <style>
+    :root { --navy: #0B004C; --amber: #F5A623; --ink: #1c1c28; --muted: #5c5c6e; --line: #e6e6ee; --bg: #f7f7fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+    header { background: var(--navy); color: #fff; padding: 40px 24px 32px; text-align: center; }
+    header h1 { margin: 0; font-size: 28px; letter-spacing: 0.5px; }
+    .accent { color: var(--amber); }
+    main { max-width: 440px; margin: 0 auto; padding: 32px 24px 64px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 28px 26px; }
+    h2 { margin: 0 0 6px; font-size: 20px; color: var(--navy); }
+    p { font-size: 14.5px; color: var(--muted); margin: 0 0 18px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: 14px 0 6px; }
+    input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; }
+    input:focus { outline: none; border-color: var(--navy); }
+    button { width: 100%; margin-top: 22px; background: var(--navy); color: #fff; border: 0; padding: 14px; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .msg { margin-top: 16px; font-size: 14px; border-radius: 8px; padding: 12px 14px; display: none; }
+    .msg.error { display: block; background: #fdecea; color: #b3261e; }
+    .msg.ok { display: block; background: #e7f4e8; color: #2e7d32; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px; }
+  </style>
+</head>
+<body>
+  <header><h1>QS<span class="accent">App</span></h1></header>
+  <main>
+    <div class="card">
+      <h2>Set a new password</h2>
+      <p id="intro">Choose a new password for your QSApp account.</p>
+
+      <div id="form">
+        <label for="pw">New password</label>
+        <input id="pw" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+        <label for="pw2">Confirm new password</label>
+        <input id="pw2" type="password" autocomplete="new-password" placeholder="Re-enter new password" />
+        <button id="submit" disabled>Checking link&hellip;</button>
+      </div>
+
+      <div id="msg" class="msg"></div>
+    </div>
+  </main>
+  <footer>&copy; 2026 QSApp</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    var SUPABASE_URL = "https://dlbsvgbrdjyinmhqvsyl.supabase.co";
+    var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsYnN2Z2JyZGp5aW5taHF2c3lsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc4NjgxODYsImV4cCI6MjA5MzQ0NDE4Nn0.Z8y15hSgIFMDOiXgozOdhMfwDHDGOvPRPM5q522LKNU";
+
+    var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { detectSessionInUrl: true, flowType: 'implicit' }
+    });
+
+    var submitBtn = document.getElementById('submit');
+    var msg = document.getElementById('msg');
+    var formEl = document.getElementById('form');
+    var ready = false;
+
+    function showMsg(text, kind) { msg.textContent = text; msg.className = 'msg ' + kind; }
+
+    // The recovery link puts a session token in the URL. Once Supabase picks it up,
+    // enable the form. If no valid recovery session appears, the link is bad/expired.
+    client.auth.onAuthStateChange(function (event, session) {
+      if (session) { ready = true; submitBtn.disabled = false; submitBtn.textContent = 'Update password'; }
+    });
+
+    // Fallback: check for an existing session shortly after load.
+    setTimeout(function () {
+      client.auth.getSession().then(function (res) {
+        if (res.data.session) { ready = true; submitBtn.disabled = false; submitBtn.textContent = 'Update password'; }
+        else if (!ready) {
+          submitBtn.textContent = 'Link invalid or expired';
+          document.getElementById('intro').textContent = 'This reset link is invalid or has expired. Please request a new one from the app.';
+          formEl.querySelectorAll('input').forEach(function (i) { i.disabled = true; });
+        }
+      });
+    }, 1500);
+
+    submitBtn.addEventListener('click', function () {
+      if (!ready) return;
+      var pw = document.getElementById('pw').value;
+      var pw2 = document.getElementById('pw2').value;
+      if (pw.length < 6) { showMsg('Password must be at least 6 characters.', 'error'); return; }
+      if (pw !== pw2) { showMsg('The two passwords do not match.', 'error'); return; }
+      submitBtn.disabled = true; submitBtn.textContent = 'Updating...';
+      client.auth.updateUser({ password: pw }).then(function (res) {
+        if (res.error) { showMsg(res.error.message, 'error'); submitBtn.disabled = false; submitBtn.textContent = 'Update password'; return; }
+        formEl.style.display = 'none';
+        document.getElementById('intro').textContent = '';
+        showMsg('Your password has been updated. You can now return to the QSApp app and log in with your new password.', 'ok');
+      });
+    });
+  </script>
+</body>
+</html>
